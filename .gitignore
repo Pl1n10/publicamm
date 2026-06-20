@@ -11,3 +11,4 @@ data/
 # local-only / not for the public repo
 publicamm.zip
 .claude/settings.local.json
+reports/
