@@ -84,6 +84,41 @@ async def test_crawl_batch_green_and_unknown():
 
 
 @respx.mock
+async def test_legacy_gov_it_fallback_to_edu_it():
+    # .gov.it host is dead (connection error) → crawler retries .edu.it.
+    respx.get("https://www.s.gov.it/robots.txt").mock(side_effect=httpx.ConnectError("x"))
+    respx.get("https://www.s.gov.it/").mock(side_effect=httpx.ConnectError("x"))
+    respx.get("https://www.s.edu.it/robots.txt").mock(return_value=httpx.Response(404))
+    respx.get("https://www.s.edu.it/").mock(
+        return_value=httpx.Response(200, text=fixture_text("footer_positive.html"))
+    )
+    async with httpx.AsyncClient() as client:
+        rc = crawler.RobotsCache(client)
+        th = crawler._HostThrottle(0.0)
+        out = await crawler.crawl_school(
+            client, "https://www.s.gov.it/", robots=rc, throttle=th
+        )
+    assert out.checked_url == "https://www.s.edu.it/"
+    assert out.declaration_url is not None
+    assert out.error is None
+
+
+@respx.mock
+async def test_no_fallback_for_edu_it_failure():
+    # an .edu.it host that fails stays unreachable — no fallback to invent.
+    respx.get("https://www.s.edu.it/robots.txt").mock(return_value=httpx.Response(404))
+    respx.get("https://www.s.edu.it/").mock(side_effect=httpx.ConnectError("x"))
+    async with httpx.AsyncClient() as client:
+        rc = crawler.RobotsCache(client)
+        th = crawler._HostThrottle(0.0)
+        out = await crawler.crawl_school(
+            client, "https://www.s.edu.it/", robots=rc, throttle=th
+        )
+    assert out.error == "connect"
+    assert out.checked_url == "https://www.s.edu.it/"
+
+
+@respx.mock
 async def test_crawl_batch_calls_on_result_incrementally():
     respx.get("https://www.green.edu.it/robots.txt").mock(return_value=httpx.Response(404))
     respx.get("https://www.green.edu.it/").mock(

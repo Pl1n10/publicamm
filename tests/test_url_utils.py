@@ -1,6 +1,11 @@
 import pytest
 
-from app.url_utils import find_agid_links, normalize_site_url, registrable_host
+from app.url_utils import (
+    find_agid_links,
+    legacy_edu_fallback,
+    normalize_site_url,
+    registrable_host,
+)
 
 
 @pytest.mark.parametrize(
@@ -25,6 +30,24 @@ def test_normalize_valid(raw, expected):
 )
 def test_normalize_missing(raw):
     assert normalize_site_url(raw) is None
+
+
+def test_normalize_lowercases_host():
+    # the MIUR data has UPPERCASE hosts (e.g. WWW.ICSUGOFOSCOLO.GOV.IT)
+    assert normalize_site_url("WWW.ICSUGOFOSCOLO.GOV.IT") == "https://www.icsugofoscolo.gov.it/"
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://www.iccaposele.gov.it/", "https://www.iccaposele.edu.it/"),
+        ("https://istitutocomprensivocervinara.gov.it/", "https://istitutocomprensivocervinara.edu.it/"),
+        ("https://www.school.edu.it/", None),  # already edu.it
+        ("https://www.comune.it/", None),  # not a school migration
+    ],
+)
+def test_legacy_edu_fallback(url, expected):
+    assert legacy_edu_fallback(url) == expected
 
 
 def test_registrable_host_strips_www():

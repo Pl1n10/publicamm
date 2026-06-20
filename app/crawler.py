@@ -19,7 +19,7 @@ from selectolax.parser import HTMLParser
 
 from . import config
 from .models import CrawlOutcome
-from .url_utils import find_agid_links, registrable_host
+from .url_utils import find_agid_links, legacy_edu_fallback, registrable_host
 
 
 class _HostThrottle:
@@ -130,12 +130,24 @@ async def crawl_school(
 
     await throttle.wait(registrable_host(site_url))
     status, html, err = await fetch_one(client, site_url)
+    checked_url = site_url
+
+    # Legacy fallback: a dead .gov.it host (connection failure) → retry the
+    # .edu.it equivalent, which is where the school actually lives now.
+    if html is None and err == "connect":
+        alt = legacy_edu_fallback(site_url)
+        if alt and await robots.allowed(alt):
+            await throttle.wait(registrable_host(alt))
+            alt_status, alt_html, alt_err = await fetch_one(client, alt)
+            if alt_html is not None:
+                status, html, err, checked_url = alt_status, alt_html, None, alt
+
     if html is None:
-        return CrawlOutcome(checked_url=site_url, http_status=status, error=err or "unreachable")
+        return CrawlOutcome(checked_url=checked_url, http_status=status, error=err or "unreachable")
 
     declaration, objectives, links = extract_links(html)
     return CrawlOutcome(
-        checked_url=site_url,
+        checked_url=checked_url,
         http_status=status,
         declaration_url=declaration,
         objectives_url=objectives,
