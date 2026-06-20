@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set cls = r.classification %}
+{% set labels = {'red':'Dichiarazione assente','green':'Dichiarazione pubblicata','unknown':'Non determinabile'} %}
+{% block title %}{{ r.name }} — dichiara-check{% endblock %}
+{% block body %}
+  <p><a href="/?q={{ r.code }}">← nuova ricerca</a></p>
+  <h1>{{ r.name }}</h1>
+  <p class="sub">{{ r.code }} · {{ r.comune or '' }} {{ '('+r.provincia+')' if r.provincia else '' }} · {{ r.regione or '' }}</p>
+
+  <div class="card {{ cls }}">
+    <div class="verdict"><span class="dot"></span> {{ labels.get(cls, cls) }}</div>
+
+    {% if cls == 'green' %}
+      <p>Il sito pubblica il link alla dichiarazione di accessibilità nel footer. ✅</p>
+      <p class="ev">Dichiarazione: <code>{{ r.declaration_url }}</code></p>
+      {% if r.objectives_url %}<p class="ev">Obiettivi: <code>{{ r.objectives_url }}</code></p>{% endif %}
+    {% elif cls == 'red' %}
+      <p>Sul sito <strong>non risulta</strong> il link alla dichiarazione di accessibilità
+         nel footer, come invece prescritto dalla Legge Stanca.</p>
+      <p class="ev">Pagina controllata: <code>{{ r.checked_url }}</code></p>
+      <p><strong>Cosa manca:</strong> pubblicare nel footer il link alla dichiarazione
+         depositata sul modulo AgID (<code>form.agid.gov.it/view/…</code>).</p>
+    {% else %}
+      <p>Non è stato possibile verificare la pubblicazione
+         {% if r.reason == 'no_site_url' %}(nessun sito web noto per questo istituto).
+         {% elif r.reason == 'robots_disallow' %}(il sito non consente la verifica automatica).
+         {% else %}(sito irraggiungibile al momento del controllo).{% endif %}</p>
+      <p class="ev">Esito tecnico: <code>{{ r.reason }}</code>{% if r.checked_url %} · <code>{{ r.checked_url }}</code>{% endif %}</p>
+    {% endif %}
+
+    <p class="meta">Verificato il {{ r.checked_at }}{% if r.cached %} <span class="pill">cache</span>{% endif %}</p>
+  </div>
+
+  {% if r.pec or r.email %}
+  <p class="meta">Contatti istituzionali:
+    {% if r.pec %}PEC {{ r.pec }}{% endif %}{% if r.pec and r.email %} · {% endif %}{% if r.email %}{{ r.email }}{% endif %}
+  </p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block body %}
+  <h1>La tua scuola è in regola?</h1>
+  <p class="sub">Controlla se la dichiarazione di accessibilità è pubblicata sul sito.</p>
+
+  <form class="search" method="get" action="/">
+    <input type="text" name="q" value="{{ q }}" placeholder="Nome scuola o codice meccanografico (es. GEIC85100…)" autofocus>
+    <button type="submit">Cerca</button>
+  </form>
+
+  {% if stats and stats.checked %}
+    <p class="meta">{{ stats.schools }} istituti indicizzati · {{ stats.checked }} già verificati
+      {% if stats.by_class %}({{ stats.by_class.get('red',0) }} 🔴 / {{ stats.by_class.get('green',0) }} 🟢 / {{ stats.by_class.get('unknown',0) }} ⚪){% endif %}
+    </p>
+  {% endif %}
+
+  {% if not_found %}
+    <div class="card">Nessun istituto trovato per “{{ q }}”.</div>
+  {% endif %}
+
+  {% if results %}
+    <div class="card list">
+      {% for s in results %}
+        <a href="/school/{{ s.code }}">
+          {{ s.name }}
+          <div class="meta">{{ s.code }} · {{ s.comune or '' }} {{ '('+s.provincia+')' if s.provincia else '' }} · {{ s.regione or '' }}</div>
+        </a>
+      {% endfor %}
+    </div>
+  {% elif q and not not_found %}
+    <div class="card">Nessun risultato. Prova col codice meccanografico.</div>
+  {% endif %}
+{% endblock %}

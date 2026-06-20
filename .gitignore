@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+data/
+.pytest_cache/
+*.csv
+
+# local-only / not for the public repo
+publicamm.zip
+.claude/settings.local.json
