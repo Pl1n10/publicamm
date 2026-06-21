@@ -119,6 +119,24 @@ async def test_no_fallback_for_edu_it_failure():
 
 
 @respx.mock
+async def test_one_bad_site_does_not_abort_batch():
+    # A site raising a non-HTTPError (e.g. httpx.InvalidURL from a malformed
+    # redirect) must not kill the whole gather — the good site still completes.
+    respx.get("https://www.bad.edu.it/robots.txt").mock(return_value=httpx.Response(404))
+    respx.get("https://www.bad.edu.it/").mock(side_effect=httpx.InvalidURL("bad redirect"))
+    respx.get("https://www.green.edu.it/robots.txt").mock(return_value=httpx.Response(404))
+    respx.get("https://www.green.edu.it/").mock(
+        return_value=httpx.Response(200, text=fixture_text("footer_positive.html"))
+    )
+    results = await crawler.crawl_batch(
+        [("BAD", "https://www.bad.edu.it/"), ("G", "https://www.green.edu.it/")],
+    )
+    assert set(results) == {"BAD", "G"}
+    assert results["BAD"].error is not None  # recorded, not raised
+    assert results["G"].declaration_url is not None
+
+
+@respx.mock
 async def test_crawl_batch_calls_on_result_incrementally():
     respx.get("https://www.green.edu.it/robots.txt").mock(return_value=httpx.Response(404))
     respx.get("https://www.green.edu.it/").mock(

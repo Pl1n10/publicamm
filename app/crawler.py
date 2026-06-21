@@ -64,7 +64,9 @@ class RobotsCache:
                 try:
                     resp = await self.client.get(robots_url, timeout=10.0)
                     rp = Protego.parse(resp.text) if resp.status_code == 200 else _ALLOW_ALL
-                except httpx.HTTPError:
+                except Exception:
+                    # Any robots fetch/parse error → fail open (don't block an
+                    # otherwise-allowed check on a flaky/malformed robots.txt).
                     rp = _ALLOW_ALL
                 self._cache[host] = rp
         return rp.can_fetch(url, config.USER_AGENT)
@@ -93,6 +95,11 @@ async def fetch_one(
         except httpx.ConnectError:
             last_err = "connect"
         except httpx.HTTPError as exc:
+            last_err = type(exc).__name__.lower()
+        except Exception as exc:
+            # Catch-all: a mass crawler hits arbitrary servers; a single weird
+            # site (e.g. a malformed redirect target → httpx.InvalidURL, which
+            # is NOT an HTTPError) must never escape and abort the whole batch.
             last_err = type(exc).__name__.lower()
         if attempt < retries:
             await asyncio.sleep(backoff)
@@ -184,10 +191,15 @@ async def crawl_batch(
         robots = RobotsCache(client)
 
         async def worker(code: str, url: str | None) -> None:
-            async with sem:
-                outcome = await crawl_school(
-                    client, url, robots=robots, throttle=throttle
-                )
+            try:
+                async with sem:
+                    outcome = await crawl_school(
+                        client, url, robots=robots, throttle=throttle
+                    )
+            except Exception as exc:
+                # Last line of defense: one school's failure is recorded as an
+                # error outcome (→ unknown), never propagated to abort the batch.
+                outcome = CrawlOutcome(checked_url=url, error=type(exc).__name__.lower())
             results[code] = outcome
             if on_result is not None:
                 on_result(code, outcome)
